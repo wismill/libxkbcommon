@@ -5536,7 +5536,7 @@ xkb_machine_process_synthetic(struct xkb_machine *machine,
  */
 
 /**
- * @defgroup keyboard-legacy-state Legacy keyboard state machine
+ * @defgroup keyboard-legacy-state Legacy server keyboard state
  *
  * *Server*-specific API.
  */
@@ -5602,7 +5602,7 @@ xkb_state_new_client(struct xkb_keymap *keymap,
                      enum xkb_status *status);
 /**
  * @struct xkb_state_server_config
- * @ingroup keyboard-server-state
+ * @ingroup keyboard-legacy-state
  * Reserved for future extensions.
  *
  * @sa `xkb_state::xkb_state_new_server()`
@@ -5614,7 +5614,7 @@ struct xkb_state_server_config;
 /**
  * Create a new keyboard state object for **server** applications.
  * @memberof xkb_state
- * @ingroup keyboard-server-state
+ * @ingroup keyboard-legacy-state
  *
  * State driven directly by **key events**, via
  * `xkb_state_update_key()` or by *synthetic input events*,
