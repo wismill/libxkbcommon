@@ -2398,6 +2398,72 @@ xkb_state_get_keymap(struct xkb_state *state)
     return state->keymap;
 }
 
+#define log_unsupported_state_api(func, state)                     \
+    log_err((state)->keymap->ctx, XKB_ERROR_UNSUPPORTED_STATE_API_,\
+            "%s: Unsupported for an xkb_state created with %s()\n",\
+            (func), xkb_state_mode_to_constructor((state)->mode))
+
+enum xkb_status
+xkb_state_get_layout_recency_order(const struct xkb_state * restrict base_state,
+                                   xkb_layout_index_t * restrict buffer,
+                                   size_t buffer_size,
+                                   xkb_layout_index_t * restrict count,
+                                   xkb_layout_index_t * restrict cursor)
+{
+    if (base_state->mode <= SERVER_COMPANION) {
+        log_unsupported_state_api(__func__, base_state);
+        return XKB_ERROR_UNSUPPORTED_STATE_API;
+    }
+
+    struct xkb_server_state *state = (struct xkb_server_state*)base_state;
+    const struct xkb_group_recency_order *groups = state->groups;
+    *count = groups ? groups->num_main : state->base.keymap->num_groups;
+
+    if (!buffer || !(*count)) {
+        /* Only queried the count of main layouts, or degenerated keymap */
+        return XKB_SUCCESS;
+    }
+
+    if (buffer_size < *count) {
+        return XKB_ERROR_INSUFFICIENT_BUFFER_CAPACITY;
+    }
+
+    if (!groups) {
+        assert(*count == 1);
+        buffer[0] = 0;
+        if (cursor)
+            *cursor = 0;
+        return XKB_SUCCESS;
+    }
+
+    const uint8_t m_max = groups->num_main;
+    static_assert(sizeof(*buffer) != sizeof(*groups->recency),
+                  "Incompatible types: cannot use memcpy");
+    for (uint8_t m = 0; m < m_max; m++) {
+        buffer[m] = groups->recency[m];
+    }
+
+    if (cursor) {
+        /*
+         * Current cycle, if any: the recency order is the snapshot
+         * at the start of the cycle, if any.
+         */
+        *cursor = (xkb_layout_index_t)groups->cursor;
+    } else {
+        if (groups->cursor) {
+            /*
+             * Active cycle: reorder the buffer so that it contains
+             * the recency order order as if the cycle ended now.
+             */
+            const xkb_layout_index_t current = buffer[groups->cursor];
+            memmove(&buffer[1], &buffer[0], groups->cursor * sizeof(*buffer));
+            buffer[0] = current;
+        }
+    }
+
+    return XKB_SUCCESS;
+}
+
 /**
  * Update the LED state to match the rest of the xkb_state.
  */
@@ -2587,11 +2653,6 @@ state_update_enabled_controls(struct xkb_server_state *state,
 
     xkb_server_state_update_derived(state);
 }
-
-#define log_unsupported_state_api(func, state)                     \
-    log_err((state)->keymap->ctx, XKB_ERROR_UNSUPPORTED_STATE_API_,\
-            "%s: Unsupported for an xkb_state created with %s()\n",\
-            (func), xkb_state_mode_to_constructor((state)->mode))
 
 /**
  * Given a particular key event, updates the state structure to reflect the

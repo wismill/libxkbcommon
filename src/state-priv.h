@@ -76,6 +76,74 @@ XKB_EXPORT_PRIVATE xkb_led_mask_t
 xkb_state_serialize_leds(const struct xkb_state *state,
                          enum xkb_state_component type);
 
+/** Reference count is not updated */
+XKB_EXPORT_PRIVATE struct xkb_state *
+xkb_machine_get_state(struct xkb_machine *machine);
+
+/**
+ * Retrieve the current main layouts in their recency order.
+ * @memberof xkb_state
+ *
+ * @param[in] state
+ *   The state object to query.
+ * @param[out] buffer
+ *   A user-supplied buffer to write the recency order, or `NULL`.
+ * @param[in] buffer_size
+ *   The capacity of @p buffer. Ignored if @p buffer is `NULL`.
+ * @param[out] count
+ *   The destination for the number of main layouts.
+ * @param[out] cursor
+ *   The destination for the cursor. Ignored if @p buffer is `NULL`.
+ *   If @p buffer is *not* `NULL`, then the recency order convention
+ *   depends on whether @p cursor is `NULL`. See further details
+ *   hereinafter.
+ *
+ * @pre @p state must be created with `xkb_state_new_server()` or
+ * `xkb_state_new()`, or obtained by `xkb_machine::xkb_machine_get_state()`;
+ * otherwise the call is *rejected* without updating @p buffer, nor
+ * @p count, nor @p cursor and the misuse is logged as
+ * `::XKB_ERROR_UNSUPPORTED_STATE_API`.
+ *
+ * @returns `::XKB_SUCCESS` on success, otherwise one of the following
+ * [error codes](@ref xkb_status):
+ * - `::XKB_ERROR_UNSUPPORTED_STATE_API`
+ * - `::XKB_ERROR_INSUFFICIENT_BUFFER_CAPACITY`
+ *
+ * @post If @p buffer is *not* `NULL` and @p buffer_size ≥ @p \*count, then
+ * @p \*count is the number of items written in @p buffer.
+ *
+ * @post If @p buffer is *not* `NULL` and @p buffer_size ≥ @p \*count, then
+ * the layout recency order is written in @p buffer following a convention
+ * that depends on @p cursor:
+ * 1. If @p cursor is `NULL`, then @p buffer\[0\] is the locked layout and is
+ *    followed by the rest of the main layouts, from the most to the least
+ *    recently used.
+ * 2. If @p cursor is *not* `NULL` and *no* layout cycle is active, then
+ *    @p buffer has the same content as 1) and \*@p cursor is set to `0`.
+ * 3. Otherwise @p buffer contains the snapshot of the layout recency order
+ *    at the start of the layout cycle, and \*@p cursor is set to the index
+ *    in @buffer of the current locked layout.
+ *
+ * One can query only the number of main layouts by passing a `NULL` buffer:
+ *
+ * ```c
+ * xkb_layout_index_t main_count;
+ * const enum xkb_status status =
+ *     xkb_state_get_layout_recency_order(state, NULL, 0, &main_count, NULL);
+ * if (status == XKB_SUCCESS) {
+ *     // use `main_count`
+ * } else {
+ *     // handle error
+ * }
+ * ```
+ */
+XKB_EXPORT_PRIVATE enum xkb_status
+xkb_state_get_layout_recency_order(const struct xkb_state *state,
+                                   xkb_layout_index_t *buffer,
+                                   size_t buffer_size,
+                                   xkb_layout_index_t *count,
+                                   xkb_layout_index_t *cursor);
+
 /******************************************************************************
  * xkb_events_config
  *****************************************************************************/
@@ -688,7 +756,3 @@ static_assert(
     sizeof(const struct xkb_machine_builder_shortcut_override_update),
     ""
 );
-
-/** Reference count is not updated */
-XKB_EXPORT_PRIVATE struct xkb_state *
-xkb_machine_get_state(struct xkb_machine *machine);
