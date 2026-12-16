@@ -4195,13 +4195,13 @@ test_layout_index_named_bounds(struct xkb_context *ctx)
     xkb_keymap_unref(keymap);
 }
 
-#define assert_layout_recency_order_eq(msg, sm, state, capacity, recency_ref, \
-                                       cursor_ref, status, ...) do {          \
+#define assert_layout_recency_order_eq_(msg, func, st, capacity, recency_ref, \
+                                        cursor_ref, status, ...) do {         \
     xkb_layout_index_t recency[MAX(1, capacity)] = {0};                       \
     xkb_layout_index_t cursor = 0;                                            \
     xkb_layout_index_t count = 0;                                             \
-    assert(xkb_state_get_layout_recency_order                                 \
-           ((state), (capacity ? recency : NULL), (capacity), &count,         \
+    assert((func)                                                             \
+           ((st), (capacity ? recency : NULL), (capacity), &count,            \
             (cursor_ref == XKB_LAYOUT_INVALID ? NULL : &cursor)) == (status));\
     if ((status) != XKB_SUCCESS) break;                                       \
     assert((size_t)count == ARRAY_SIZE(recency_ref));                         \
@@ -4210,6 +4210,17 @@ test_layout_index_named_bounds(struct xkb_context *ctx)
                      "%"PRIu32, ##__VA_ARGS__);                               \
     if (cursor_ref != XKB_LAYOUT_INVALID)                                     \
         assert_eq("cursor", cursor_ref, cursor, "%"PRIu32);                   \
+} while (0)
+
+#define assert_layout_recency_order_eq(msg, sm, state, capacity, recency_ref,\
+                                       cursor_ref, status, ...) do {         \
+    assert_layout_recency_order_eq_(                                         \
+        msg, xkb_state_get_layout_recency_order, (state),                    \
+        (capacity), (recency_ref), (cursor_ref), (status), ##__VA_ARGS__);   \
+    if (!(sm)) break;                                                        \
+    assert_layout_recency_order_eq_(                                         \
+        msg, xkb_machine_get_layout_recency_order, (sm),                     \
+        (capacity), (recency_ref), (cursor_ref), (status), ##__VA_ARGS__);   \
 } while (0)
 
 enum state_mode { LEGACY, SERVER, MACHINE };
