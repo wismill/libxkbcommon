@@ -5261,6 +5261,33 @@ xkb_machine_process_key(struct xkb_machine *machine,
                         struct xkb_events *events);
 
 /**
+ * @enum xkb_layout_index_kind
+ * Kind of a [layout index] value, used to make explicit the interpretation
+ * of the indices it describes.
+ *
+ * @since 1.14.0
+ *
+ * [layout index]: @ref xkb_layout_index_t
+ */
+enum xkb_layout_index_kind {
+    /**
+     * Interpret the value as an **_absolute_ keymap** layout index.
+     *
+     * @since 1.14.0
+     */
+    XKB_LAYOUT_INDEX_ABSOLUTE_KEYMAP_ORDER = 0,
+    /**
+     * @parblock
+     * Interpret the value as a **_relative_ keymap** layout index,
+     * i.e. an *offset*.
+     * @endparblock
+     *
+     * @since 1.14.0
+     */
+    XKB_LAYOUT_INDEX_RELATIVE_KEYMAP_ORDER = 1
+};
+
+/**
  * @struct xkb_state_components_update
  * @ingroup abi-struct-contract
  * Latched and locked state components for an out-of-band state update.

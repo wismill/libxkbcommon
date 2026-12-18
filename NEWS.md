@@ -228,6 +228,8 @@ xkbcommon [1.14.0-TODO] – TODO
   - `struct xkb_synthetic_update`
   - `struct xkb_state_components_update`
   - `xkb_state::xkb_state_update_synthetic()`
+- Added `enum xkb_layout_index_kind` to enable *relative* update of the layout
+  indices, e.g. to perform easily next/previous layout switch.
 - Added API to change controls of the keyboard state:
   - new enumeration `xkb_keyboard_control_flags`
   - new function `xkb_state::xkb_state_serialize_controls()`

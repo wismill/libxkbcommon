@@ -181,6 +181,12 @@ enum xkb_feature {
      */
     XKB_FEATURE_ENUM_KEYBOARD_CONTROL_FLAGS = 24060,
     /**
+     * The enumeration @ref xkb_layout_index_kind
+     *
+     * @since 1.14.0
+     */
+    XKB_FEATURE_ENUM_LAYOUT_INDEX_KIND = 24320,
+    /**
      * The enumeration @ref xkb_state_match
      *
      * @since 1.14.0
