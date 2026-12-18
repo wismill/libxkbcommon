@@ -33,6 +33,8 @@ xkb_status:
     value: 538
   - name: XKB_ERROR_ALLOCATION_FAILURE
     value: 550
+  - name: XKB_ERROR_UNSUPPORTED_LAYOUT_INDEX_KIND
+    value: 599
   - name: XKB_ERROR_UNSUPPORTED_EVENTS_FLAGS
     value: 611
   - name: XKB_ERROR_UNSUPPORTED_MACHINE_FLAGS

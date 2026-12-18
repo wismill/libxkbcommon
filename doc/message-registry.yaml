@@ -602,6 +602,18 @@
   added: ALWAYS
   type: error
   description: "Cannot resolve a given (Rules, Model, Layout, Variant, Options) configuration"
+- id: "unsupported-layout-index-kind"
+  code: 599
+  type: error
+  visibility: public
+  added: 1.14.0
+  description: Unsupported `enum xkb_layout_index_kind` value
+  details: |
+    Use the following to check if the linked libxkbcommon supports a given value:
+
+    ```c
+    xkb_feature_supported(XKB_FEATURE_ENUM_LAYOUT_INDEX_KIND, value)
+    ```
 - id: "invalid-unicode-escape-sequence"
   code: 607
   added: 1.9.0

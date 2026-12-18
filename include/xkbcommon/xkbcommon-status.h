@@ -236,6 +236,19 @@ enum xkb_status {
      */
     XKB_ERROR_ALLOCATION_FAILURE = 550,
     /**
+     * Unsupported `enum xkb_layout_index_kind` value
+     *
+     * Use the following to check if the linked libxkbcommon supports a given
+     * value:
+     *
+     * ```c
+     * xkb_feature_supported(XKB_FEATURE_ENUM_LAYOUT_INDEX_KIND, value)
+     * ```
+     *
+     * @since 1.14.0
+     */
+    XKB_ERROR_UNSUPPORTED_LAYOUT_INDEX_KIND = 599,
+    /**
      * Unsupported `enum xkb_events_flags` value
      *
      * Use the following to check if the linked libxkbcommon supports a given

@@ -184,6 +184,8 @@ enum xkb_message_code {
     XKB_ERROR_UNSUPPORTED_OVERLAY_INDEX = 588,
     /** Cannot resolve a given (Rules, Model, Layout, Variant, Options) configuration */
     XKB_ERROR_CANNOT_RESOLVE_RMLVO = 595,
+    /** Unsupported `enum xkb_layout_index_kind` value */
+    XKB_ERROR_UNSUPPORTED_LAYOUT_INDEX_KIND_ = 599,
     /** Invalid Unicode escape sequence */
     XKB_WARNING_INVALID_UNICODE_ESCAPE_SEQUENCE = 607,
     /** Unsupported `enum xkb_events_flags` value */
