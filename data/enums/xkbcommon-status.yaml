@@ -7,6 +7,8 @@ xkb_status:
     value: 0
   - name: XKB_ERROR_UNSUPPORTED_MODIFIER_MASK
     value: 60
+  - name: XKB_ERROR_INVALID_LAYOUT_INDEXING
+    value: 111
   - name: XKB_ERROR_EVENT_TYPE_MISMATCH
     value: 113
   - name: XKB_ERROR_UNSUPPORTED_KEY_ITERATOR_FLAGS
