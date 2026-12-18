@@ -2655,6 +2655,54 @@ state_update_latched_locked(
     }
 }
 
+static enum xkb_status
+is_layout_component_in_range(struct xkb_server_state * restrict state,
+                             const char * restrict func,
+                             const char * restrict field,
+                             int32_t layout)
+{
+    /*
+     * Limit values to realistic, conservatively generous bounds
+     * to catch bogus input and mitigate `int32_t` overflow in
+     * subsequent computations.
+     */
+    static const int32_t layout_max = 2 * XKB_MAX_GROUPS - 1;
+    if (layout >= -layout_max && layout <= layout_max)
+        return XKB_SUCCESS;
+
+    log_err(state->base.keymap->ctx,
+            XKB_ERROR_INVALID_LAYOUT_INDEXING_,
+            "%s: Layout index is out of range in field \"%s\": "
+            "expected %"PRId32"..%"PRId32", got: %"PRId32"\n",
+            func, field, -layout_max, layout_max, layout);
+    return XKB_ERROR_INVALID_LAYOUT_INDEXING;
+}
+
+static enum xkb_status
+check_components_update(
+    struct xkb_server_state * restrict state,
+    const char * restrict func,
+    const struct xkb_state_components_update * restrict components
+)
+{
+    enum xkb_status status;
+    if (components->components & XKB_STATE_LAYOUT_LATCHED) {
+        status = is_layout_component_in_range(state, func, "latched_layout",
+                                              components->latched_layout);
+        if (status != XKB_SUCCESS)
+            return status;
+    }
+
+    if (components->components & XKB_STATE_LAYOUT_LOCKED) {
+        status = is_layout_component_in_range(state, func, "locked_layout",
+                                              components->locked_layout);
+        if (status != XKB_SUCCESS)
+            return status;
+    }
+
+    return XKB_SUCCESS;
+}
+
 enum xkb_state_component
 xkb_state_update_latched_locked(struct xkb_state *base_state,
                                 xkb_mod_mask_t affect_latched_mods,
@@ -2692,6 +2740,10 @@ xkb_state_update_latched_locked(struct xkb_state *base_state,
         .locked_mods = locked_mods,
         .locked_layout = locked_layout
     };
+
+    if (check_components_update(state, __func__, &update) != XKB_SUCCESS)
+        return 0;
+
     state_update_latched_locked(state, &update, NULL);
     xkb_state_update_derived(&state->base);
     return get_state_component_changes(&previous_components,
@@ -2768,6 +2820,10 @@ xkb_state_update_synthetic(struct xkb_state * base_state,
     if (update->components) {
         const struct xkb_state_components_update * const components =
             update->components;
+        status = check_components_update(state, __func__, components);
+        if (status != XKB_SUCCESS)
+            return status;
+
         /* Update boolean controls first */
         if (components->components & XKB_STATE_CONTROLS_EFFECTIVE) {
             state_update_enabled_controls(state,
@@ -4317,6 +4373,10 @@ xkb_machine_process_synthetic(struct xkb_machine *sm,
     if (update->components) {
         const struct xkb_state_components_update * const components =
             update->components;
+        status = check_components_update(state, __func__, components);
+        if (status != XKB_SUCCESS)
+            return status;
+
         /* Update boolean controls first */
         if (components->components & XKB_STATE_CONTROLS_EFFECTIVE) {
             state_update_enabled_controls(state,
