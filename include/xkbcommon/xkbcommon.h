@@ -5265,6 +5265,9 @@ xkb_machine_process_key(struct xkb_machine *machine,
  * Kind of a [layout index] value, used to make explicit the interpretation
  * of the indices it describes.
  *
+ * @sa `xkb_state_components_update::latched_layout_kind`
+ * @sa `xkb_state_components_update::locked_layout_kind`
+ *
  * @since 1.14.0
  *
  * [layout index]: @ref xkb_layout_index_t
@@ -5389,6 +5392,10 @@ struct xkb_state_components_update {
      *
      * Only considered if `::XKB_STATE_LAYOUT_LATCHED` is set in `#components`.
      *
+     * The interpretation of this field is defined by `#latched_layout_kind`.
+     * When `::XKB_LAYOUT_INDEX_RELATIVE_KEYMAP_ORDER` is used, `#latched_layout`
+     * is an offset relative to the current *latched* layout index.
+     *
      * @pre *Valid* values are in `[-63, +63]`.
      * @remark *Expected* values are in `[-num_layouts, +num_layouts]`, where
      * `num_layouts` is the number of layouts of the keymap corresponding to
@@ -5403,6 +5410,10 @@ struct xkb_state_components_update {
      * Layout to lock.
      *
      * Only considered if `::XKB_STATE_LAYOUT_LOCKED` is set in `#components`.
+     *
+     * The interpretation of this field is defined by `#locked_layout_kind`.
+     * When `::XKB_LAYOUT_INDEX_RELATIVE_KEYMAP_ORDER` is used, `#locked_layout`
+     * is an offset relative to the current *locked* layout index.
      *
      * @pre *Valid* values are in `[-63, +63]`.
      * @remark *Expected* values are in `[-num_layouts, +num_layouts]`, where
@@ -5446,6 +5457,42 @@ struct xkb_state_components_update {
      * [keyboard controls]: @ref xkb_keyboard_control_flags
      */
     uint32_t controls;
+    /**
+     * [Layout index kind] used to interpret `#latched_layout`.
+     *
+     * Only considered if `::XKB_STATE_LAYOUT_LATCHED` is set in `#components`.
+     *
+     * It defaults to `::XKB_LAYOUT_INDEX_ABSOLUTE_KEYMAP_ORDER`.
+     *
+     * @sa `enum xkb_layout_index_kind`
+     *
+     * @since 1.14.0
+     *
+     * [Layout index kind]: @ref xkb_layout_index_kind
+     */
+    uint8_t latched_layout_kind;
+    /**
+     * [Layout index kind] used to interpret `#locked_layout`.
+     *
+     * Only considered if `::XKB_STATE_LAYOUT_LOCKED` is set in `#components`.
+     *
+     * It defaults to `::XKB_LAYOUT_INDEX_ABSOLUTE_KEYMAP_ORDER`.
+     *
+     * @sa `enum xkb_layout_index_kind`
+     *
+     * @since 1.14.0
+     *
+     * [Layout index kind]: @ref xkb_layout_index_kind
+     */
+    uint8_t locked_layout_kind;
+    /**
+     * @private
+     *
+     * Reserved for future extensions.
+     *
+     * @pre Must be set to `{0}` by the owner.
+     */
+    uint8_t reserved0[2];
 };
 
 /**
@@ -5533,6 +5580,7 @@ struct xkb_synthetic_update {
  * Possible errors are:
  * - Errors from ABI @ref abi-struct-resolution.
  * - `::XKB_ERROR_INVALID_LAYOUT_INDEXING`
+ * - `::XKB_ERROR_UNSUPPORTED_LAYOUT_INDEX_KIND`
  *
  * @sa `struct xkb_synthetic_update`
  * @sa `struct xkb_state_components_update`
@@ -6032,6 +6080,7 @@ xkb_state_update_key(struct xkb_state *state, xkb_keycode_t key,
  *   was not created with `xkb_state_new_server()` or `xkb_state_new()`.
  * - Otherwise another [error code](@ref xkb_status). Possible errors are:
  *   - `::XKB_ERROR_INVALID_LAYOUT_INDEXING`
+ *   - `::XKB_ERROR_UNSUPPORTED_LAYOUT_INDEX_KIND`
  *
  * @note This function returns an error code rather than a state component
  * delta (unlike other `xkb_state_update_*()` functions), in order to align

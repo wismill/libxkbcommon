@@ -42,6 +42,7 @@
 #include "text.h"
 #include "utf8.h"
 #include "utils.h"
+#include "util-checked-arithmetic.h"
 #include "util-mem.h"
 #include "util-numbers.h"
 
@@ -698,12 +699,20 @@ enum xkb_key_latch_state {
     _KEY_LATCH_STATE_NUM_ENTRIES
 };
 
-#define MAX_XKB_KEY_LATCH_STATE_LOG2 2
-#if (_KEY_LATCH_STATE_NUM_ENTRIES > (1 << MAX_XKB_KEY_LATCH_STATE_LOG2)) || \
-    (-XKB_MAX_GROUPS) < (INT32_MIN >> MAX_XKB_KEY_LATCH_STATE_LOG2) || \
-      XKB_MAX_GROUPS > (INT32_MAX >> MAX_XKB_KEY_LATCH_STATE_LOG2)
-#error "Cannot represent priv field of the group latch filter"
-#endif
+enum {
+    MAX_XKB_KEY_LATCH_STATE_LOG2 = 2,
+    MAX_GROUP_LATCH_STATE = (1 << MAX_XKB_KEY_LATCH_STATE_LOG2),
+    /*
+     * Right shift of a negative signed value is implementation-defined,
+     * so use division instead. Use division for the MAX too, for symmetry.
+     */
+    MIN_GROUP_LATCH_DELTA = (INT32_MIN / (1 << MAX_XKB_KEY_LATCH_STATE_LOG2)),
+    MAX_GROUP_LATCH_DELTA = (INT32_MAX / (1 << MAX_XKB_KEY_LATCH_STATE_LOG2)),
+};
+static_assert(MAX_GROUP_LATCH_STATE >= (unsigned)_KEY_LATCH_STATE_NUM_ENTRIES &&
+              MIN_GROUP_LATCH_DELTA <= -XKB_MAX_GROUPS &&
+              MAX_GROUP_LATCH_DELTA >=  XKB_MAX_GROUPS,
+              "Cannot represent priv field of the group latch filter");
 
 /* Hold the latch state *and* the group delta */
 union group_latch_priv {
@@ -2510,7 +2519,6 @@ update_latch_modifiers(struct xkb_server_state *state,
     xkb_filter_mod_latch_func(state, events, filter, key, XKB_KEY_UP);
 }
 
-
 /**
  * Transcription from xserver: XkbLatchGroup.
  *
@@ -2536,10 +2544,24 @@ update_latch_modifiers(struct xkb_server_state *state,
  *    the base layout is set to its previous value and the latch state
  *    is finally reached: the latched group is set to @p group.
  */
-static void
+static bool
 update_latch_group(struct xkb_server_state *state,
-                   struct xkb_events *events, int32_t group)
+                   struct xkb_events *events,
+                   enum xkb_layout_index_kind kind,
+                   int32_t group)
 {
+    if (kind == XKB_LAYOUT_INDEX_RELATIVE_KEYMAP_ORDER &&
+        ckd_add(&group, group, state->base.components.latched_group))
+    {
+        return false;
+    }
+    if (unlikely(group < MIN_GROUP_LATCH_DELTA ||
+                 group > MAX_GROUP_LATCH_DELTA))
+    {
+        /* Cannot store value in `group_latch_priv::group_delta` bitfield */
+        return false;
+    }
+
     /* Clear any pending latch to locks. */
     static struct xkb_level synthetic_key_level_break_group_latch = {
         .num_syms = 0,
@@ -2597,6 +2619,8 @@ update_latch_group(struct xkb_server_state *state,
     xkb_filter_group_latch_new(state, events, filter);
     /* We added the filter manually, so only fire “up” event */
     xkb_filter_group_latch_func(state, events, filter, key, XKB_KEY_UP);
+
+    return true;
 }
 
 /**
@@ -2620,7 +2644,7 @@ resolve_to_canonical_mods(struct xkb_keymap *keymap, xkb_mod_mask_t mods)
                                mods & ~keymap->canonical_state_mask);
 }
 
-static void
+static bool
 state_update_latched_locked(
     struct xkb_server_state * restrict state,
     const struct xkb_state_components_update * restrict update,
@@ -2638,7 +2662,19 @@ state_update_latched_locked(
         state->base.components.locked_mods |= locked_mods & affect_locked_mods;
     }
     if (update->components & XKB_STATE_LAYOUT_LOCKED) {
-        state->base.components.locked_group = update->locked_layout;
+        if (update->locked_layout_kind ==
+            XKB_LAYOUT_INDEX_ABSOLUTE_KEYMAP_ORDER)
+        {
+            state->base.components.locked_group = update->locked_layout;
+        } else {
+            int32_t locked_group;
+            if (ckd_add(&locked_group, state->base.components.locked_group,
+                        update->locked_layout))
+            {
+                return false;
+            }
+            state->base.components.locked_group = locked_group;
+        }
     }
 
     /* Update latches */
@@ -2650,9 +2686,28 @@ state_update_latched_locked(
             resolve_to_canonical_mods(state->base.keymap, update->latched_mods);
         update_latch_modifiers(state, events, affect_latched_mods, latched_mods);
     }
-    if (update->components & XKB_STATE_LAYOUT_LATCHED) {
-        update_latch_group(state, events, update->latched_layout);
+    if ((update->components & XKB_STATE_LAYOUT_LATCHED) &&
+        !update_latch_group(state, events, update->latched_layout_kind,
+                            update->latched_layout))
+    {
+        return false;
     }
+    return true;
+}
+
+static enum xkb_status
+is_layout_index_kind_supported(struct xkb_server_state * restrict state,
+                               const char * restrict func, const char * restrict field,
+                               uint32_t kind)
+{
+    if (xkb_feature_supported(XKB_FEATURE_ENUM_LAYOUT_INDEX_KIND, kind))
+        return XKB_SUCCESS;
+
+    log_err(state->base.keymap->ctx,
+            XKB_ERROR_UNSUPPORTED_LAYOUT_INDEX_KIND_,
+            "%s: Unsupported layout index kind in field \"%s\": %"PRIu32"\n",
+            func, field, kind);
+    return XKB_ERROR_UNSUPPORTED_LAYOUT_INDEX_KIND;
 }
 
 static enum xkb_status
@@ -2687,6 +2742,11 @@ check_components_update(
 {
     enum xkb_status status;
     if (components->components & XKB_STATE_LAYOUT_LATCHED) {
+        status = is_layout_index_kind_supported(state, func, "latched_layout_kind",
+                                                components->latched_layout_kind);
+        if (status != XKB_SUCCESS)
+            return status;
+
         status = is_layout_component_in_range(state, func, "latched_layout",
                                               components->latched_layout);
         if (status != XKB_SUCCESS)
@@ -2694,6 +2754,11 @@ check_components_update(
     }
 
     if (components->components & XKB_STATE_LAYOUT_LOCKED) {
+        status = is_layout_index_kind_supported(state, func, "locked_layout_kind",
+                                                components->locked_layout_kind);
+        if (status != XKB_SUCCESS)
+            return status;
+
         status = is_layout_component_in_range(state, func, "locked_layout",
                                               components->locked_layout);
         if (status != XKB_SUCCESS)
@@ -2744,7 +2809,17 @@ xkb_state_update_latched_locked(struct xkb_state *base_state,
     if (check_components_update(state, __func__, &update) != XKB_SUCCESS)
         return 0;
 
-    state_update_latched_locked(state, &update, NULL);
+    if (!state_update_latched_locked(state, &update, NULL)) {
+        /*
+         * Unlikely to occur. Abort on debug builds; simply ignore
+         * otherwise for now, because reverting only the components
+         * may be worse without a proper mechanism to reverse *all*
+         * the side effects (e.g. released latched filters).
+         *
+         * TODO: Add a transaction machinery.
+         */
+        assert(!"state_update_latched_locked() failure");
+    }
     xkb_state_update_derived(&state->base);
     return get_state_component_changes(&previous_components,
                                        &state->base.components);
@@ -2767,7 +2842,9 @@ clear_all_latches_and_locks(struct xkb_server_state *state,
         .locked_mods = 0,
         .locked_layout = 0
     };
-    state_update_latched_locked(state, &update, events);
+    MAYBE_UNUSED
+    const bool ok = state_update_latched_locked(state, &update, events);
+    assert(ok);
 }
 
 /** Check ABI compatibility */
@@ -2831,7 +2908,17 @@ xkb_state_update_synthetic(struct xkb_state * base_state,
                                           components->controls, NULL);
         }
 
-        state_update_latched_locked(state, components, NULL);
+        if (!state_update_latched_locked(state, components, NULL)) {
+            /*
+             * Unlikely to occur. Abort on debug builds; simply ignore
+             * otherwise for now, because reverting only the components
+             * may be worse without a proper mechanism to reverse *all*
+             * the side effects (e.g. released latched filters).
+             *
+             * TODO: Add a transaction machinery.
+             */
+            assert(!"state_update_latched_locked() failure");
+        }
     }
 
     xkb_state_update_derived(&state->base);
@@ -4384,7 +4471,17 @@ xkb_machine_process_synthetic(struct xkb_machine *sm,
                                           components->controls, events);
         }
 
-        state_update_latched_locked(state, components, events);
+        if (!state_update_latched_locked(state, components, events)) {
+            /*
+             * Unlikely to occur. Abort on debug builds; simply ignore
+             * otherwise for now, because reverting only the components
+             * may be worse without a proper mechanism to reverse *all*
+             * the side effects (e.g. released latched filters).
+             *
+             * TODO: Add a transaction machinery.
+             */
+            assert(!"state_update_latched_locked() failure");
+        }
     }
 
     xkb_state_update_derived(&state->base);

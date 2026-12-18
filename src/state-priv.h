@@ -284,6 +284,9 @@ struct xkb_state_components_update_v1 {
     int32_t locked_layout;
     uint32_t affect_controls;
     uint32_t controls;
+    uint8_t latched_layout_kind;
+    uint8_t locked_layout_kind;
+    uint8_t reserved0[2];
 };
 
 /* Ensure there is no implicit padding */
@@ -296,7 +299,10 @@ assert_no_padding(struct xkb_state_components_update, locked_mods, latched_layou
 assert_no_padding(struct xkb_state_components_update, latched_layout, locked_layout);
 assert_no_padding(struct xkb_state_components_update, locked_layout, affect_controls);
 assert_no_padding(struct xkb_state_components_update, affect_controls, controls);
-assert_no_padding(struct xkb_state_components_update, controls);
+assert_no_padding(struct xkb_state_components_update, controls, latched_layout_kind);
+assert_no_padding(struct xkb_state_components_update, latched_layout_kind, locked_layout_kind);
+assert_no_padding(struct xkb_state_components_update, locked_layout_kind, reserved0);
+assert_no_padding(struct xkb_state_components_update, reserved0);
 
 /* Current version is 1 */
 static_assert(sizeof(struct xkb_state_components_update) ==
@@ -311,6 +317,9 @@ assert_same_field(struct xkb_state_components_update, _v1, latched_layout);
 assert_same_field(struct xkb_state_components_update, _v1, locked_layout);
 assert_same_field(struct xkb_state_components_update, _v1, affect_controls);
 assert_same_field(struct xkb_state_components_update, _v1, controls);
+assert_same_field(struct xkb_state_components_update, _v1, latched_layout_kind);
+assert_same_field(struct xkb_state_components_update, _v1, locked_layout_kind);
+assert_same_field(struct xkb_state_components_update, _v1, reserved0);
 
 /* Ensure reasonable margin to the upper size limit */
 static_assert(sizeof(struct xkb_state_components_update) * 30 <=
@@ -557,7 +566,7 @@ static_assert(sizeof(struct xkb_machine_builder_shortcut_override_update) * 30 <
     const struct xkb_synthetic_update *:                         \
         sizeof(struct xkb_synthetic_update),                     \
     const struct xkb_state_components_update *:                  \
-        sizeof(struct xkb_state_components_update),              \
+        offsetof(struct xkb_state_components_update, reserved0), \
     const struct xkb_machine_builder_config *:                   \
         sizeof(struct xkb_machine_builder_config),               \
     const struct xkb_machine_builder_a11y_update *:              \

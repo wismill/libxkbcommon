@@ -640,13 +640,15 @@ test_state_update_abi(struct xkb_context *ctx)
         uint64_t extra;
     };
     assert_no_padding(struct xkb_state_update_newer, current, extra);
+    assert_no_padding(struct xkb_state_update_newer, extra);
 
     /* Simulate a new version with some new fields */
     struct xkb_state_components_update_newer {
         struct xkb_state_components_update current;
-        uint64_t extra;
+        uint32_t extra;
     };
     assert_no_padding(struct xkb_state_components_update_newer, current, extra);
+    assert_no_padding(struct xkb_state_components_update_newer, extra);
 
     static const struct {
         struct params {
@@ -903,13 +905,14 @@ test_state_update_basics(struct xkb_context *ctx)
     assert(status == XKB_SUCCESS);
     event.type = XKB_EVENT_TYPE_STATE_COMPONENTS;
     check_events_(events, event, frame);
-    struct xkb_state * const state2 = xkb_state_new_from_machine(sm, &status);
+    struct xkb_state * state2 = xkb_state_new_from_machine(sm, &status);
     assert(state2 && status == XKB_SUCCESS);
-
-    struct xkb_state * states[] = {state1, state2};
-    for (size_t s = 0; s < ARRAY_SIZE(states); s++) {
-        struct xkb_state * const state = states[s];
-        check_state_against_event(state, event);
+    {
+        struct xkb_state * const states[] = {state1, state2};
+        for (size_t s = 0; s < ARRAY_SIZE(states); s++) {
+            struct xkb_state * const state = states[s];
+            check_state_against_event(state, event);
+        }
     }
 
     /* Check invalid layout indexing */
@@ -934,6 +937,48 @@ test_state_update_basics(struct xkb_context *ctx)
     while ((e = xkb_events_next(events))) xkb_state_update_event(state2, e, NULL);
     check_state_against_event(state2, event);
     components_update.locked_layout = prev_layout;
+
+    /* Check invalid layout index kinds */
+    components_update.latched_layout_kind = 0xff;
+    status = xkb_state_update_synthetic(state1, &state_update, &changed);
+    assert(status == XKB_ERROR_UNSUPPORTED_LAYOUT_INDEX_KIND);
+    check_state_against_event(state1, event);
+    status = xkb_machine_process_synthetic(sm, &state_update, events);
+    assert(status == XKB_ERROR_UNSUPPORTED_LAYOUT_INDEX_KIND);
+    while ((e = xkb_events_next(events))) xkb_state_update_event(state2, e, NULL);
+    check_state_against_event(state2, event);
+    components_update.latched_layout_kind = XKB_LAYOUT_INDEX_RELATIVE_KEYMAP_ORDER;
+    components_update.locked_layout_kind = 0xff;
+    status = xkb_state_update_synthetic(state1, &state_update, &changed);
+    assert(status == XKB_ERROR_UNSUPPORTED_LAYOUT_INDEX_KIND);
+    check_state_against_event(state1, event);
+    status = xkb_machine_process_synthetic(sm, &state_update, events);
+    assert(status == XKB_ERROR_UNSUPPORTED_LAYOUT_INDEX_KIND);
+    while ((e = xkb_events_next(events))) xkb_state_update_event(state2, e, NULL);
+    check_state_against_event(state2, event);
+
+    components_update.latched_layout = +63;
+    components_update.latched_layout_kind = XKB_LAYOUT_INDEX_RELATIVE_KEYMAP_ORDER;
+    components_update.locked_layout = -63;
+    components_update.locked_layout_kind = XKB_LAYOUT_INDEX_RELATIVE_KEYMAP_ORDER;
+    event.components.changed = XKB_STATE_LAYOUT_LATCHED | XKB_STATE_LAYOUT_LOCKED;
+    event.components.components.latched_group = 62;
+    event.components.components.locked_group = 0;
+    status = xkb_state_update_synthetic(state1, &state_update, &changed);
+    assert(status == XKB_SUCCESS && changed == event.components.changed);
+    status = xkb_machine_process_synthetic(sm, &state_update, events);
+    assert(status == XKB_SUCCESS);
+    check_events_(events, event, frame);
+    xkb_state_unref(state2);
+    state2 = xkb_state_new_from_machine(sm, &status);
+    assert(state2 && status == XKB_SUCCESS);
+    {
+        struct xkb_state * const states[] = {state1, state2};
+        for (size_t s = 0; s < ARRAY_SIZE(states); s++) {
+            struct xkb_state * const state = states[s];
+            check_state_against_event(state, event);
+        }
+    }
 
     xkb_state_unref(state1);
     xkb_state_unref(state2);
