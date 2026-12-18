@@ -30,6 +30,7 @@ static const struct xkb_message_entry xkb_messages[] = {
     {XKB_ERROR_INVALID_NUMERIC_KEYSYM, "Invalid numeric keysym"},
     {XKB_WARNING_ILLEGAL_KEYCODE_ALIAS, "Illegal keycode alias"},
     {XKB_WARNING_UNRECOGNIZED_KEYSYM, "Unrecognized keysym"},
+    {XKB_ERROR_INVALID_LAYOUT_INDEXING_, "Invalid layout indexing"},
     {XKB_ERROR_EVENT_TYPE_MISMATCH_, "Event type mismatch"},
     {XKB_ERROR_UNDECLARED_VIRTUAL_MODIFIER, "Undeclared virtual modifier"},
     {XKB_ERROR_INSUFFICIENT_BUFFER_SIZE, "Insufficient buffer size"},

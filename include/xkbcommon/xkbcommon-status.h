@@ -79,6 +79,22 @@ enum xkb_status {
      */
     XKB_ERROR_UNSUPPORTED_MODIFIER_MASK = 60,
     /**
+     * Invalid layout indexing (absolute index or offset)
+     *
+     * The given layout index or offset is rejected by the API because it did
+     * not pass a sanity check. The *expected* values are usually in
+     * `[-xkb_keymap_num_layouts(keymap), +xkb_keymap_num_layouts(keymap)]`,
+     * although the range of *accepted* values may be a bit wider.
+     *
+     * Examples of invalid values:
+     * - ±100, because 100 is way above the maximum number of layouts;
+     * - An offset whose application to the current layout would overflow the
+     *   index datatype.
+     *
+     * @since 1.14.0
+     */
+    XKB_ERROR_INVALID_LAYOUT_INDEXING = 111,
+    /**
      * Event getter does not match the event’s type
      *
      * @since 1.14.0
