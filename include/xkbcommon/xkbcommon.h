@@ -5403,9 +5403,12 @@ struct xkb_state_components_update {
     /**
      * Layout to latch.
      *
-     * May be out of range (including negative); the layout is brought into
-     * range according to the current out-of-range layout policy. Only
-     * considered if `::XKB_STATE_LAYOUT_LATCHED` is set in `#components`.
+     * Only considered if `::XKB_STATE_LAYOUT_LATCHED` is set in `#components`.
+     *
+     * @pre *Valid* values are in `[-63, +63]`.
+     * @remark *Expected* values are in `[-num_layouts, +num_layouts]`, where
+     * `num_layouts` is the number of layouts of the keymap corresponding to
+     * the keyboard state to update.
      *
      * @sa `xkb_layout_index_t`
      *
@@ -5415,13 +5418,21 @@ struct xkb_state_components_update {
     /**
      * Layout to lock.
      *
-     * May be out of range (including negative); the layout is brought into
-     * range according to the current out-of-range layout policy. Only
-     * considered if `::XKB_STATE_LAYOUT_LOCKED` is set in `#components`.
+     * Only considered if `::XKB_STATE_LAYOUT_LOCKED` is set in `#components`.
+     *
+     * @pre *Valid* values are in `[-63, +63]`.
+     * @remark *Expected* values are in `[-num_layouts, +num_layouts]`, where
+     * `num_layouts` is the number of layouts of the keymap corresponding to
+     * the keyboard state to update.
+     *
+     * The locked layout is brought into range according to the current
+     * [out-of-range layout policy].
      *
      * @sa `xkb_layout_index_t`
      *
      * @since 1.14.0
+     *
+     * [out-of-range layout policy]: @ref xkb_layout_out_of_range_policy
      */
     int32_t locked_layout;
     /**
@@ -5549,7 +5560,7 @@ struct xkb_synthetic_update {
  * @returns `::XKB_SUCCESS` on success, otherwise an error code.
  * Possible errors are:
  * - Errors from ABI @ref abi-struct-resolution.
- * - `::XKB_ERROR_UNSUPPORTED_LAYOUT_INDEX`
+ * - `::XKB_ERROR_INVALID_LAYOUT_INDEXING`
  *
  * @sa `struct xkb_synthetic_update`
  * @sa `struct xkb_state_components_update`
@@ -6047,7 +6058,8 @@ xkb_state_update_key(struct xkb_state *state, xkb_keycode_t key,
  * - `::XKB_SUCCESS` on success;
  * - `::XKB_ERROR_UNSUPPORTED_STATE_API` without updating the state if @p state
  *   was not created with `xkb_state_new_server()` or `xkb_state_new()`.
- * - Otherwise another [error code](@ref xkb_status).
+ * - Otherwise another [error code](@ref xkb_status). Possible errors are:
+ *   - `::XKB_ERROR_INVALID_LAYOUT_INDEXING`
  *
  * @note This function returns an error code rather than a state component
  * delta (unlike other `xkb_state_update_*()` functions), in order to align
@@ -6097,7 +6109,7 @@ xkb_state_update_synthetic(struct xkb_state *state,
  * @param[in]     affect_latched_layout See @p latched_layout.
  * @param[in]     latched_layout
  *     Layout to latch. Only considered if @p affect_latched_layout is `true`.
- *     May be out of range (including negative) -- see note above.
+ *     May be out of keymap range (including negative) -- see note above.
  * @param[in]     affect_locked_mods See @p locked_mods.
  * @param[in]     locked_mods
  *     Modifiers to set as locked or unlocked. Only modifiers in
@@ -6105,13 +6117,25 @@ xkb_state_update_synthetic(struct xkb_state *state,
  * @param[in]     affect_locked_layout See @p locked_layout.
  * @param[in]     locked_layout
  *     Layout to lock. Only considered if @p affect_locked_layout is `true`.
- *     May be out of range (including negative) -- see note above.
+ *     May be out of keymap range (including negative) -- see note above.
  *
  * @important If @p state was not created with `xkb_state_new_server()` or
  * `xkb_state_new()`, the call is *rejected* without updating the state,
  * and the misuse is logged as `::XKB_ERROR_UNSUPPORTED_STATE_API`.
  * The return value is `0` in this case, which is indistinguishable from
  * a no-op update.
+ *
+ * @pre *Valid* values of @p latched_layout and @p locked_layout are
+ * in `[-63, +63]`.
+ * @remark *Expected* values of @p latched_layout and @p locked_layout
+ * are in `[-num_layouts, +num_layouts]`, where
+ * `num_layouts = (int32_t)xkb_keymap_num_layouts(keymap)` and
+ * `keymap = xkb_state_get_keymap(state)`.
+ *
+ * @important If the preconditions above are not met, the error is logged
+ * as `::XKB_ERROR_INVALID_LAYOUT_INDEXING`. The return value is `0` in
+ * this case, which is indistinguishable from a no-op update. Prefer using
+ * `xkb_state_update_synthetic()`, which enables checking if an error occurred.
  *
  * @returns A mask of state components that have changed as a result of
  * the update.  If nothing in the state has changed, returns 0
@@ -6121,6 +6145,7 @@ xkb_state_update_synthetic(struct xkb_state *state,
  *
  * @since 1.14.0: Reject call if the [state role](@ref xkb-state-roles)
  * is incorrect.
+ * @since 1.14.0: Reject call if the layout indexing is unrealistic.
  */
 XKB_EXPORT enum xkb_state_component
 xkb_state_update_latched_locked(struct xkb_state *state,

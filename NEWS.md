@@ -137,6 +137,8 @@ xkbcommon [1.14.0-TODO] – TODO
 - `xkb_state::xkb_state_mod_names_are_active()` and
   `xkb_state::xkb_state_mod_indices_are_active()` now reject invalid
   `xkb_state_match` flags.
+- `xkb_state::xkb_state_update_latched_locked()` now rejects unrealistic layout
+  indexing.
 
 ### New
 

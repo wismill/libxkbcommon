@@ -805,7 +805,7 @@ test_state_update_basics(struct xkb_context *ctx)
 {
     struct xkb_keymap * const keymap = test_compile_rules(
         ctx, XKB_KEYMAP_FORMAT_TEXT_V1, "evdev",
-        "pc104", "pc,pc,pc", NULL, NULL
+        "pc104", "pc,pc,pc,pc", NULL, NULL
     );
     assert(keymap);
 
@@ -842,6 +842,7 @@ test_state_update_basics(struct xkb_context *ctx)
     /* Check components update mask */
     events = xkb_events_new(ctx, NULL, NULL);
     assert(events);
+    static_assert((int32_t)XKB_LAYOUT_INVALID == -1, "Sentinel conversion");
     struct xkb_state_components_update components_update = {
         .size = sizeof(components_update),
         .components = 0,
@@ -850,8 +851,9 @@ test_state_update_basics(struct xkb_context *ctx)
         .latched_mods = 0x1,
         .affect_locked_mods = UINT32_MAX,
         .locked_mods = 0x4,
-        .latched_layout = 1,
-        .locked_layout = 1,
+        /* NOTE: Sentinel is accepted: signed conversion results in -1 */
+        .latched_layout = (int32_t)XKB_LAYOUT_INVALID,
+        .locked_layout = 3,
         .affect_controls = 0xffff,
         .controls = (uint32_t)XKB_KEYBOARD_CONTROL_A11Y_STICKY_KEYS,
     };
@@ -909,6 +911,29 @@ test_state_update_basics(struct xkb_context *ctx)
         struct xkb_state * const state = states[s];
         check_state_against_event(state, event);
     }
+
+    /* Check invalid layout indexing */
+    int32_t prev_layout = components_update.latched_layout;
+    components_update.latched_layout = -64; /* Exact threshold */
+    status = xkb_state_update_synthetic(state1, &state_update, &changed);
+    assert(status == XKB_ERROR_INVALID_LAYOUT_INDEXING);
+    check_state_against_event(state1, event);
+    status = xkb_machine_process_synthetic(sm, &state_update, events);
+    assert(status == XKB_ERROR_INVALID_LAYOUT_INDEXING);
+    const struct xkb_event *e;
+    while ((e = xkb_events_next(events))) xkb_state_update_event(state2, e, NULL);
+    check_state_against_event(state2, event);
+    components_update.latched_layout = prev_layout;
+    prev_layout = components_update.locked_layout;
+    components_update.locked_layout = 64; /* Exact threshold */
+    status = xkb_state_update_synthetic(state1, &state_update, &changed);
+    assert(status == XKB_ERROR_INVALID_LAYOUT_INDEXING);
+    check_state_against_event(state1, event);
+    status = xkb_machine_process_synthetic(sm, &state_update, events);
+    assert(status == XKB_ERROR_INVALID_LAYOUT_INDEXING);
+    while ((e = xkb_events_next(events))) xkb_state_update_event(state2, e, NULL);
+    check_state_against_event(state2, event);
+    components_update.locked_layout = prev_layout;
 
     xkb_state_unref(state1);
     xkb_state_unref(state2);
